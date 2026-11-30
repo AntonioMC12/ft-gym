@@ -1,5 +1,6 @@
 {
   "name": "Fernando Tienda Training",
+  "lang": "es",
   "short_name": "FT Training",
   "description": "Tus entrenamientos, tu progreso y tu plan personal.",
   "start_url": "./",

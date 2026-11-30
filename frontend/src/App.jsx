@@ -147,7 +147,7 @@ function Shell() {
     mql.addEventListener('change', onChange)
     return () => mql.removeEventListener('change', onChange)
   }, [S.theme, accent])
-  // A profile that never picked a language follows the instance default or the browser (#303) —
+  // A profile that never picked a language uses Spanish on every device —
   // worked out here, on this device, and never written into the synced state (lib/default-lang.js).
   const lang = effectiveLang(S, config)
   useEffect(() => { setLang(lang, S.enParens?.[baseLang(lang)] ?? true, S.enOnly?.[baseLang(lang)] === true) }, [lang, S.enParens, S.enOnly])

@@ -206,24 +206,44 @@ self.addEventListener('push', e => {
   e.waitUntil((async () => {
     let data = {}
     try { data = e.data ? e.data.json() : {} } catch { data = { body: (() => { try { return e.data.text() } catch { return '' } })() } }
+    if (!data || typeof data !== 'object') data = {}
+    const base = self.registration.scope || location.origin + '/'
+    let target, image
+    try { const u = new URL(data.url, base); if (u.origin === new URL(base).origin && u.pathname === new URL(base).pathname && u.hash.startsWith('#/community?')) target = u.href } catch {}
+    try { const u = new URL(data.image, base); if (u.origin === new URL(base).origin && u.pathname === new URL('api/community/push-image', base).pathname && /^[-a-f0-9]{36}$/.test(u.searchParams.get('key') || '')) image = u.href } catch {}
     // One alert per kind: a new rest-timer push replaces the last one instead of stacking
     // up in the tray (issue #172). `tag` alone should do that, but iOS keeps every one, so
     // the previous notification with the same tag is closed by hand first.
     const tag = data.tag || 'opengym'
     try { for (const n of await self.registration.getNotifications({ tag })) n.close() } catch {}
-    await self.registration.showNotification(data.title || 'openGym', {
+    const options = {
       body: data.body || '',
       icon: 'icon-512.png',
       badge: 'icon-180.png',
       tag,
-      renotify: true
-    })
+      renotify: true,
+      ...(target ? { data: { url: target } } : {}),
+      ...(image ? { image } : {})
+    }
+    try { await self.registration.showNotification(data.title || 'openGym', options) }
+    catch (error) {
+      if (!image) throw error
+      delete options.image
+      await self.registration.showNotification(data.title || 'openGym', options)
+    }
   })())
 })
 self.addEventListener('notificationclick', e => {
   e.notification.close()
-  e.waitUntil(self.clients.matchAll({ type: 'window' }).then(clients => {
+  e.waitUntil(self.clients.matchAll({ type: 'window' }).then(async clients => {
+    const base = self.registration.scope || location.origin + '/'
+    let target
+    try { const u = new URL(e.notification.data?.url); if (u.origin === new URL(base).origin && u.pathname === new URL(base).pathname && u.hash.startsWith('#/community?')) target = u.href } catch {}
     const c = clients.find(c => 'focus' in c)
+    if (target) {
+      if (c?.navigate) { try { const navigated = await c.navigate(target); if (navigated) return navigated.focus() } catch {} }
+      return self.clients.openWindow(target)
+    }
     return c ? c.focus() : self.clients.openWindow('./')
   }))
 })

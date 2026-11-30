@@ -6456,13 +6456,16 @@ paths:
         management and returns only live eligible staff names and delegation metadata.
         Feed contains only explicitly published, currently valid declared achievements;
         private messages, workout loads, identifiers and administrative data are excluded.
+        Notice lists return hasImage and imageKey without image bytes. notice-image(id)
+        returns {image: JPEG data URL or null} under the same notice RLS, including draft
+        access only for managers. Images remain center data, outside personal training state.
       parameters:
         - { name: centerId, in: query, required: true, schema: { type: string } }
         - name: kind
           in: query
           required: true
-          schema: { type: string, enum: [meta, threads, thread, notices, achievements, feed, members, staff] }
-        - { name: id, in: query, schema: { type: string }, description: Required for thread detail. }
+          schema: { type: string, enum: [meta, threads, thread, notices, notice-image, achievements, feed, members, staff] }
+        - { name: id, in: query, schema: { type: string }, description: Required for thread detail or notice-image. }
         - { name: view, in: query, schema: { type: string, enum: [own, team] } }
         - { name: query, in: query, schema: { type: string, maxLength: 120 } }
         - { name: status, in: query, schema: { type: string, enum: [all, pending, answered, closed] } }
@@ -6476,6 +6479,28 @@ paths:
         '403': { description: No current permission, activation or application access. }
         '404': { description: Thread unavailable to this participant. }
         '503': { description: Centers database or account storage unavailable. }
+  /api/community/push-image:
+    get:
+      tags: [centers]
+      summary: Fetch a currently published notice image using its unguessable bearer key
+      description: |
+        No browser session is required so an OS notification can fetch the image. Only the
+        exact random imageKey grants access, while its notice and center remain published,
+        active and in date. Replacing/removing the image or archiving the notice invalidates
+        the URL. Draft images are available only through the authenticated notice-image query.
+        JPEG response uses nosniff, sandbox CSP and private no-store; the bearer URL grants
+        access to that image and should be treated as private. No redirect, external URL or SVG is accepted.
+      security: []
+      parameters:
+        - { name: key, in: query, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Published JPEG bytes.
+          content:
+            image/jpeg:
+              schema: { type: string, format: binary }
+        '404': { description: Invalid key or notice/image no longer published and in date. }
+        '503': { description: Database unavailable. }
   /api/community/summary:
     get:
       tags: [centers]
@@ -6514,7 +6539,19 @@ paths:
         edit-message(id,messageId,version,body) and delete-message(...,reason<=200)
         preserve old contents in private history; routine physical deletion is unavailable.
         notice(optional id/version,title,body<=3000,state=draft|published|archived,pinned,
-        startsOn,endsOn) requires manage. grant(accountUid,version,respond,manage,revoked,
+        startsOn,endsOn,optional image) requires manage. image is a browser-reencoded JPEG
+        data URL (max 384 KiB decoded and 524288 characters including prefix); null removes
+        the image, omission on update preserves it. A replacement rotates its bearer key.
+        Published notice versions queue push delivery from startsOn in the center timezone.
+        Drafts, archived/expired and superseded versions never send. Creating/replying to a
+        thread, publishing achievements and sending congratulations also queue pushes.
+        Recipients must have a push subscription, application access and current RLS access;
+        the author and disabled accounts are excluded. Private message text is never included.
+        Outbox and command commit atomically; retries preserve per-recipient delivery records.
+        Push service acceptance cannot guarantee device display. Stable event tags replace
+        duplicate alerts after a crash between send and delivery bookkeeping. The worker
+        runs independently of billing jobs; COMMUNITY_PUSH_ENABLED=0 disables dispatch.
+        grant(accountUid,version,respond,manage,revoked,
         validUntil) is platform-only and requires a live manager/trainer role. assign(memberId,
         trainerUid or null,version) requires community management and an authorized trainer.
         reconcile({}) computes own four versioned badges from saved declared records.

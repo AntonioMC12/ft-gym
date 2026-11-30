@@ -20,4 +20,97 @@ const words={
  "zh": "成就默认私密，直到你逐项选择发布。|向团队提问|指定教练|中心|中心成就|中心公告|中心团队|讨论本次训练|社区|社区权限|请确认此操作。|祝贺|无法加载社区，请重试。|用户自行记录的训练数据|启用成就分享|对我隐藏|我同意与团队分享此次训练信息。|包含重量和次数|管理|标为已读|会员提问|消息已移除|我的成就|我的提问|新建公告|暂无对话|当前没有公告|暂无分享的成就|只有明确授权的工作人员才能阅读会员对话。|只会发送所选训练的信息。|置顶|发布成就|提问、公告和成就|回应|刷新成就|以版主身份移除|回复|撤销|工作人员|中心授权团队将回答你的问题。|此对话已关闭，重新开启后才能回复。|标题|未读|未读动态|截止|查看全部|显示名称|回应者|撤回发布|训练信息|你的指定教练|未回复|已回复|已关闭|草稿|已发布|已归档|重新开启|关闭对话|你的问题|输入消息|编辑消息|删除消息|停止分享成就|首次训练|十次训练|坚持四周|首次个人纪录|保存社区权限|撤销社区权限|指定教练|再次发送前请稍候。|你没有权限。|你的消息",
  "zh-TW": "成就預設為私人，直到你逐項選擇發布。|向團隊提問|指定教練|中心|中心成就|中心公告|中心團隊|討論本次訓練|社群|社群權限|請確認此操作。|祝賀|無法載入社群，請重試。|使用者自行記錄的訓練資料|啟用成就分享|對我隱藏|我同意與團隊分享此次訓練資訊。|包含重量和次數|管理|標為已讀|會員提問|訊息已移除|我的成就|我的提問|新增公告|暫無對話|目前沒有公告|暫無分享的成就|只有明確授權的工作人員才能閱讀會員對話。|只會傳送所選訓練的資訊。|置頂|發布成就|提問、公告和成就|回應|重新整理成就|以版主身分移除|回覆|撤銷|工作人員|中心授權團隊將回答你的問題。|此對話已關閉，重新開啟後才能回覆。|標題|未讀|未讀動態|截止|查看全部|顯示名稱|回應者|撤回發布|訓練資訊|你的指定教練|未回覆|已回覆|已關閉|草稿|已發布|已封存|重新開啟|關閉對話|你的問題|輸入訊息|編輯訊息|刪除訊息|停止分享成就|首次訓練|十次訓練|堅持四週|首次個人紀錄|儲存社群權限|撤銷社群權限|指定教練|再次傳送前請稍候。|你沒有權限。|你的訊息"
 }
-export function communityStrings(lang){const values=words[lang]?.split("|");if(!values||values.length!==keys.length)throw new Error("incomplete community translations: "+lang);return Object.fromEntries(keys.map((key,i)=>[key,values[i]]))}
+const imageKeys=["Choose image","Remove image","Published notices notify members with push enabled."]
+const imageWords={
+ "es": [
+  "Elegir imagen",
+  "Quitar imagen",
+  "Los avisos publicados notifican a los socios que tienen las push activadas."
+ ],
+ "fr": [
+  "Choisir une image",
+  "Retirer l’image",
+  "Les annonces publiées notifient les membres ayant activé les notifications push."
+ ],
+ "de": [
+  "Bild auswählen",
+  "Bild entfernen",
+  "Veröffentlichte Mitteilungen benachrichtigen Mitglieder mit aktivierten Push-Nachrichten."
+ ],
+ "it": [
+  "Scegli immagine",
+  "Rimuovi immagine",
+  "Gli avvisi pubblicati notificano i soci con le notifiche push attive."
+ ],
+ "pt": [
+  "Escolher imagem",
+  "Remover imagem",
+  "Os avisos publicados notificam os sócios com notificações push ativas."
+ ],
+ "pt-BR": [
+  "Escolher imagem",
+  "Remover imagem",
+  "Os avisos publicados notificam os alunos com notificações push ativadas."
+ ],
+ "pl": [
+  "Wybierz obraz",
+  "Usuń obraz",
+  "Opublikowane ogłoszenia powiadamiają członków z włączonymi powiadomieniami push."
+ ],
+ "ru": [
+  "Выбрать изображение",
+  "Удалить изображение",
+  "Опубликованные объявления уведомляют участников с включёнными push-уведомлениями."
+ ],
+ "tr": [
+  "Görsel seç",
+  "Görseli kaldır",
+  "Yayımlanan duyurular, push bildirimlerini açan üyelere bildirilir."
+ ],
+ "ar": [
+  "اختيار صورة",
+  "إزالة الصورة",
+  "تصل الإعلانات المنشورة إلى الأعضاء الذين فعّلوا الإشعارات الفورية."
+ ],
+ "hi": [
+  "चित्र चुनें",
+  "चित्र हटाएँ",
+  "प्रकाशित सूचनाएँ पुश चालू रखने वाले सदस्यों को भेजी जाती हैं।"
+ ],
+ "bn": [
+  "ছবি বেছে নিন",
+  "ছবি সরান",
+  "পুশ চালু থাকা সদস্যদের প্রকাশিত বিজ্ঞপ্তি পাঠানো হয়।"
+ ],
+ "ko": [
+  "이미지 선택",
+  "이미지 삭제",
+  "게시된 공지는 푸시 알림을 켠 회원에게 전송됩니다."
+ ],
+ "zh": [
+  "选择图片",
+  "移除图片",
+  "已发布公告会通知开启推送的会员。"
+ ],
+ "zh-TW": [
+  "選擇圖片",
+  "移除圖片",
+  "已發布公告會通知開啟推播的會員。"
+ ],
+ "hu": [
+  "Kép kiválasztása",
+  "Kép eltávolítása",
+  "A közzétett hírekről értesítést kapnak azok a tagok, akik bekapcsolták a push értesítéseket."
+ ],
+ "uk": [
+  "Вибрати зображення",
+  "Видалити зображення",
+  "Опубліковані оголошення сповіщають учасників з увімкненими push-сповіщеннями."
+ ],
+ "th": [
+  "เลือกรูปภาพ",
+  "ลบรูปภาพ",
+  "ประกาศที่เผยแพร่จะแจ้งสมาชิกที่เปิดการแจ้งเตือนแบบพุช"
+ ]
+}
+export function communityStrings(lang){const values=words[lang]?.split("|");if(!values||values.length!==keys.length)throw new Error("incomplete community translations: "+lang);return {...Object.fromEntries(keys.map((key,i)=>[key,values[i]])),...Object.fromEntries(imageKeys.map((key,i)=>[key,imageWords[lang][i]]))}}

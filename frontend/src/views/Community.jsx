@@ -4,6 +4,7 @@ import {useStore} from '../store/useStore.js'
 import {useCenters} from '../store/useCenters.js'
 import {useUI} from '../store/useUI.js'
 import {Button,Row,Section,TextField,TextArea,SearchField,SelectRow,Switch} from '../components/ui.jsx'
+import {NoticeImage,NoticeImageField} from '../components/NoticeImage.jsx'
 import Icon from '../components/Icon.jsx'
 import CenterChoices from '../components/CenterChoices.jsx'
 import CenterWorkspace from './centers/CenterWorkspace.jsx'
@@ -80,18 +81,19 @@ function Thread({centerId,id,revision}){
 function Notices({centerId,meta}){
  const resource=useResource(centerId,'notices'),action=useAction(centerId,resource.refresh),[edit,setEdit]=useState(null),can=meta.capabilities.includes('community.manage'),navigate=useCenterNavigation()
  return <Section title={t('Center news')}><div className="community-form"><Feedback resource={resource} action={action}/>{can&&<Button variant="tinted" icon="plus" onClick={()=>navigate(()=>setEdit({title:'',body:'',state:'draft',pinned:false,startsOn:meta.today,endsOn:''}))}>{t('New notice')}</Button>}
-  {edit&&<NoticeForm centerId={centerId} initial={edit} close={()=>{setEdit(null);resource.refresh()}}/>}
-  {[...(resource.data?.items||[])].sort((a,b)=>Number(b.pinned)-Number(a.pinned)).map(n=><details className="community-context" key={n.id}><summary><strong>{n.title}</strong>{n.pinned?' · '+t('Pinned'):''}<span className="small muted"> · {statusLabel(n.state)}{n.read?'':' · '+t('Unread')}</span></summary><p className="community-copy">{n.body}</p><p className="small muted">{n.author} · {n.startsOn}{n.endsOn?' → '+n.endsOn:''}</p><div className="community-actions"><Button disabled={action.busy} onClick={()=>action.run('notice-read',{id:n.id,version:n.version})}>{t('Mark as read')}</Button>{can&&<Button onClick={()=>navigate(()=>setEdit(n))}>{t('Edit')}</Button>}</div></details>)}
+  {edit&&<NoticeForm key={edit.id||'new'} centerId={centerId} initial={edit} close={()=>{setEdit(null);resource.refresh()}}/>}
+  {[...(resource.data?.items||[])].sort((a,b)=>Number(b.pinned)-Number(a.pinned)).map(n=><details className="community-context" key={n.id}><summary><strong>{n.title}</strong>{n.pinned?' · '+t('Pinned'):''}<span className="small muted"> · {statusLabel(n.state)}{n.read?'':' · '+t('Unread')}</span></summary><NoticeImage centerId={centerId} notice={n}/><p className="community-copy">{n.body}</p><p className="small muted">{n.author} · {n.startsOn}{n.endsOn?' → '+n.endsOn:''}</p><div className="community-actions"><Button disabled={action.busy} onClick={()=>action.run('notice-read',{id:n.id,version:n.version})}>{t('Mark as read')}</Button>{can&&<Button onClick={()=>navigate(()=>setEdit(n))}>{t('Edit')}</Button>}</div></details>)}
   {resource.data&&!resource.data.items.length&&<p className="community-alert">{t('No notices right now')}</p>}<More resource={resource}/>
  </div></Section>
 }
 function NoticeForm({centerId,initial,close}){
- const [draft,setDraft]=useState(initial),action=useAction(centerId),form=useUnsavedCenterForm(JSON.stringify(draft)!==JSON.stringify(initial)?JSON.stringify(draft):null,action.busy),navigate=useCenterNavigation()
+ const [draft,setDraft]=useState(initial),[imageBusy,setImageBusy]=useState(false),action=useAction(centerId),form=useUnsavedCenterForm(JSON.stringify(draft)!==JSON.stringify(initial)?JSON.stringify(draft):null,action.busy||imageBusy),navigate=useCenterNavigation()
  useEffect(()=>setDraft(initial),[initial]);const set=(key,value)=>setDraft(d=>({...d,[key]:value}))
- return <form ref={form} className="community-context community-form" onSubmit={async e=>{e.preventDefault();if(await action.run('notice',{...(draft.id?{id:draft.id,version:draft.version}:{}),title:draft.title,body:draft.body,state:draft.state,pinned:draft.pinned,startsOn:draft.startsOn,endsOn:draft.endsOn||null})){setDraft(initial);close()}}}>
+ return <form ref={form} className="community-context community-form" onSubmit={async e=>{e.preventDefault();if(imageBusy||action.busy)return;if(await action.run('notice',{...(draft.id?{id:draft.id,version:draft.version}:{}),title:draft.title,body:draft.body,...(draft.image!==undefined?{image:draft.image}:{}),state:draft.state,pinned:draft.pinned,startsOn:draft.startsOn,endsOn:draft.endsOn||null})){setDraft(initial);close()}}}>
   <label className="centers-field"><span>{t('Title')}</span><TextField value={draft.title} maxLength={120} required disabled={action.busy} onChange={e=>set('title',e.target.value)}/></label><TextBox label="Message" max={3000} value={draft.body} set={value=>set('body',value)} disabled={action.busy}/>
+  <NoticeImageField centerId={centerId} draft={draft} set={set} disabled={action.busy} onBusy={setImageBusy}/><p className="small muted">{t('Published notices notify members with push enabled.')}</p>
   <SelectRow title={t('Status')} value={draft.state} options={['draft','published','archived'].map(value=>({value,label:statusLabel(value)}))} onChange={value=>set('state',value)}/><label className="community-check"><input type="checkbox" checked={draft.pinned} onChange={e=>set('pinned',e.target.checked)}/>{t('Pinned')}</label><div className="centers-fields"><label className="centers-field"><span>{t('From')}</span><TextField type="date" value={draft.startsOn} required onChange={e=>set('startsOn',e.target.value)}/></label><label className="centers-field"><span>{t('Until')}</span><TextField type="date" value={draft.endsOn||''} min={draft.startsOn} onChange={e=>set('endsOn',e.target.value)}/></label></div>
-  <Feedback action={action}/><div className="community-actions" data-center-form-actions><Button variant="primary" type="submit" disabled={action.busy}>{t('Save')}</Button><Button disabled={action.busy} onClick={()=>navigate(close)}>{t('Cancel')}</Button></div>
+  <Feedback action={action}/><div className="community-actions" data-center-form-actions><Button variant="primary" type="submit" disabled={action.busy||imageBusy}>{t('Save')}</Button><Button disabled={action.busy||imageBusy} onClick={()=>navigate(close)}>{t('Cancel')}</Button></div>
  </form>
 }
 function Achievements({centerId}){

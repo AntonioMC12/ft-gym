@@ -31,6 +31,7 @@ import {startCentersWorker} from './centers/services/worker-lifecycle.js';
 import {stripeTick} from './centers/services/stripe-worker.js';
 import {notificationTick,createNotificationCapture} from './centers/services/notification-worker.js';
 import {createCloudflareEmailTransport} from './centers/services/notification-cloudflare.js';
+import {createCommunityPushWorker} from './centers/services/community-push.js';
 import { centersRoutes } from './centers/routes.js';
 import { createAccountLocks } from './centers/account-links.js';
 import { CentersError } from './centers/errors.js';
@@ -390,6 +391,7 @@ async function sendPush(userId, payload, deviceId) {
   if (!subs.length) return;
   const body = JSON.stringify(payload);
   let dirty = false;
+  let failed = false;
   let next = 0;
   const worker = async () => {
     while (next < subs.length) {
@@ -411,6 +413,7 @@ async function sendPush(userId, payload, deviceId) {
         await webpush.sendNotification({ endpoint: sub.endpoint, keys: sub.keys }, body,
           { urgency: 'high', timeout: PUSH_TIMEOUT_MS, agent: PUSH_AGENT });
       } catch (e) {
+        if (![403,404,410].includes(e.statusCode)) failed = true;
         console.error('push send failed', userId, e.statusCode, e.body || e.message);
         // 404/410: the push service says the subscription is gone. 403: it refuses our VAPID
         // signature — a subscription made against a key this instance no longer has (data/vapid.json
@@ -430,6 +433,7 @@ async function sendPush(userId, payload, deviceId) {
   // memory, so only the copy on disk lags: the next saveDb() that succeeds, from any route,
   // writes it out, and a restart re-reads the old file and prunes it again on the next send.
   if (dirty) { try { saveDb(); } catch (e) { console.error('push: could not save db.json', e.message); } }
+  return !failed;
 }
 
 // Rest-timer alerts: client schedules on start/extend, cancels on skip or on-screen completion —
@@ -2958,6 +2962,11 @@ const server = http.createServer(async (req, res) => {
     if (!res.headersSent) json(res, 500, { error: 'server error' });
   }
 });
+const COMMUNITY_PUSH_WORKER=startCentersWorker(createCommunityPushWorker({database:CENTERS_DATABASE,config:CENTERS_CONFIG,
+  lookupAccount:id=>db.users.find(u=>u.id===id),accountDirectory:()=>db.users,hasPush:id=>db.subs.some(s=>s.userId===id),readLang:id=>readStateCached(id)?.lang,
+  readOwnTraining:id=>{const state=readStateStrict(id);if(state===UNREADABLE)throw new Error('training state unavailable');return state},
+  sendPush:async(id,payload)=>{if(await sendPush(id,payload)===false)throw new Error('community push delivery unavailable')}
+}),{enabled:CENTERS_CONFIG.enabled&&process.env.COMMUNITY_PUSH_ENABLED!=='0',intervalMs:2000,onError:()=>console.warn('community push temporarily unavailable')});
 const CENTERS_MAIL=CENTERS_CONFIG.notificationTestCapture?createNotificationCapture(CENTERS_DATABASE):CENTERS_CONFIG.mailProfiles.length?createCloudflareEmailTransport(CENTERS_CONFIG.mailProfiles):null;
 const CENTERS_WORKER=startBillingWorker(CENTERS_DATABASE,{enabled:CENTERS_CONFIG.enabled&&CENTERS_CONFIG.jobsEnabled,
   afterTick:CENTERS_MAIL?()=>notificationTick(CENTERS_DATABASE,{transport:CENTERS_MAIL}):undefined,
@@ -2969,7 +2978,7 @@ const CENTERS_MAINTENANCE_WORKER=startMaintenanceWorker(CENTERS_DATABASE,{
   enabled:CENTERS_CONFIG.enabled&&CENTERS_CONFIG.maintenanceEnabled,
   onResult:result=>{if(result.expired)console.info('centers expired reviews cleared:',result.expired)},
   onError:()=>console.warn('centers maintenance temporarily unavailable')});
-server.on('close', () => { Promise.all([CENTERS_WORKER.stop(),CENTERS_STRIPE_WORKER.stop(),CENTERS_MAINTENANCE_WORKER.stop()]).then(()=>CENTERS_DATABASE.close()).catch(() => {}); });
+server.on('close', () => { Promise.all([COMMUNITY_PUSH_WORKER.stop(),CENTERS_WORKER.stop(),CENTERS_STRIPE_WORKER.stop(),CENTERS_MAINTENANCE_WORKER.stop()]).then(()=>CENTERS_DATABASE.close()).catch(() => {}); });
 // Node's default of 300 s for a whole request would answer 408 to a 40 MB video on a ~1 Mbit/s
 // uplink. Half an hour covers that; a stalled upload is cut much sooner by its own 60 s idle
 // timer in media.js, a client that never finishes its headers still meets headersTimeout, and

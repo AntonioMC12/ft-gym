@@ -118,6 +118,17 @@ export function centersRoutes({ config, database, json, readSession, readBody, d
     }catch(error){return failure(res,error)}
   };
   return {
+    'GET /api/community/push-image':async(req,res)=>{
+      if(!config.enabled)return json(res,404,{error:'not found'});
+      const params=new URL(req.url,'http://x').searchParams,key=params.get('key');
+      if([...params.keys()].some(k=>k!=='key')||!/^[-a-f0-9]{36}$/.test(key||''))return json(res,404,{error:'not found'});
+      try{
+        const image=await database.accountTransaction('system_community_image',async client=>(await client.query('SELECT centers.community_push_image($1) AS image',[key])).rows[0]?.image);
+        if(!image)return json(res,404,{error:'not found'});
+        const bytes=Buffer.from(image.slice(23),'base64');
+        res.writeHead(200,{'Content-Type':'image/jpeg','Content-Length':String(bytes.length),'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; sandbox",'Referrer-Policy':'no-referrer','X-Robots-Tag':'noindex'});return res.end(bytes);
+      }catch(error){return failure(res,error)}
+    },
     'GET /api/community':async(req,res)=>{
       const user=guard(req,res);if(!user)return;const sv=user.sv||0;const checkSession=()=>{if(!current(req,user,sv))throw new CentersError(401,'not-signed-in','not signed in')};
       try{const params=new URL(req.url,'http://x').searchParams;const result=await communityRead({database,user,config,lookupAccount,readOwnTraining,accountLocks,disabledAccountIds:accountDirectory().filter(a=>a.disabled).map(a=>a.id),checkSession},params.get('centerId'),params.get('kind')||'meta',params);checkSession();return json(res,200,result)}catch(error){return failure(res,error)}

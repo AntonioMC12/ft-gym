@@ -5,11 +5,13 @@ import {MemoryRouter} from 'react-router-dom'
 import {beforeEach,afterEach,it,expect,vi} from 'vitest'
 vi.mock('../lib/i18n.js',()=>({t:key=>key,dateLocale:()=> 'en',exerciseNameFor:ex=>ex?.name||ex?.id||'',exerciseNameClass:()=>''}))
 vi.mock('../sheets.jsx',()=>({confirmSheet:vi.fn()}))
+vi.mock('../lib/community-image.js',()=>({prepareNoticeImage:vi.fn()}))
 vi.mock('../lib/community-api.js',()=>({communityRead:vi.fn(),communityCommand:vi.fn(),communityError:()=> 'Unavailable',badgeLabel:key=>key}))
 import {useStore} from '../store/useStore.js'
 import {useCenters} from '../store/useCenters.js'
 import {communityRead,communityCommand} from '../lib/community-api.js'
 import Community from './Community.jsx'
+import {prepareNoticeImage} from '../lib/community-image.js'
 let host,root
 const center={id:'c',name:'Fictional center'},meta={center,capabilities:['community.own'],today:'2026-10-19',unread:0,trainerName:null}
 const threads=Array.from({length:5},(_,i)=>({id:'q'+i,title:'Question '+i,state:'pending',unread:0,version:1}))
@@ -17,6 +19,23 @@ beforeEach(()=>{globalThis.IS_REACT_ACT_ENVIRONMENT=true;vi.useFakeTimers();vi.c
 afterEach(()=>{act(()=>root.unmount());host.remove();vi.useRealTimers()})
 const mount=async(url='/community?centerId=c')=>{await act(async()=>root.render(<MemoryRouter initialEntries={[url]}><Community/></MemoryRouter>));for(let i=0;i<3;i++)await act(async()=>vi.advanceTimersByTimeAsync(2))}
 const click=async(text)=>{await act(async()=>{[...host.querySelectorAll('button')].find(b=>b.textContent===text)?.click()});await act(async()=>vi.advanceTimersByTimeAsync(260))}
+it('uploads a gallery image with preview, blocks save while processing and sends explicit removal',async()=>{
+ const image='data:image/jpeg;base64,NEW',notice={id:'n',title:'News',body:'Hello',state:'draft',pinned:false,startsOn:'2026-10-19',endsOn:null,version:1,hasImage:true,imageKey:'old'};
+ communityRead.mockImplementation(async(id,kind)=>kind==='meta'?{...meta,capabilities:['community.manage']}:kind==='notice-image'?{image:'data:image/jpeg;base64,OLD'}:{items:[notice],nextCursor:null});
+ await mount('/community?centerId=c&pane=news');await click('Edit');
+ expect(host.querySelector('input[type=file]').accept).toBe('image/*');
+ let finish;prepareNoticeImage.mockImplementation(()=>new Promise(resolve=>finish=resolve));
+ const file=new File(['photo'],'gallery.png',{type:'image/png'}),input=host.querySelector('input[type=file]');Object.defineProperty(input,'files',{configurable:true,value:[file]});
+ await act(async()=>input.dispatchEvent(new Event('change',{bubbles:true})));
+ expect([...host.querySelectorAll('button')].find(b=>b.textContent==='Save').disabled).toBe(true);expect(communityCommand).not.toHaveBeenCalled();
+ await act(async()=>finish(image));expect(host.querySelector('form img').src).toBe(image);
+ await act(async()=>host.querySelector('form').dispatchEvent(new Event('submit',{bubbles:true,cancelable:true})));
+ expect(communityCommand).toHaveBeenCalledWith('c','notice',expect.objectContaining({id:'n',image}),expect.any(String));
+ await click('Edit');communityCommand.mockClear();
+ await click('Remove image');expect(host.querySelector('form img')).toBeNull();
+ await act(async()=>host.querySelector('form').dispatchEvent(new Event('submit',{bubbles:true,cancelable:true})));
+ expect(communityCommand).toHaveBeenCalledWith('c','notice',expect.objectContaining({id:'n',image:null}),expect.any(String));
+});
 it('member panels show five rows; search keeps focus and pagination uses the server cursor',async()=>{
  await mount();expect(host.textContent).toContain('My questions');expect(host.textContent).not.toContain('Member questions');expect(host.textContent).not.toContain('Community permissions');expect(host.querySelectorAll('.community-list-row')).toHaveLength(5);
  const field=host.querySelector('input[aria-label="Search…"]');field.focus();await act(async()=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(field,'bench');field.dispatchEvent(new Event('input',{bubbles:true}));});await act(async()=>vi.advanceTimersByTimeAsync(260));expect(document.activeElement).toBe(field);expect(host.querySelector('input[aria-label="Search…"]')).toBe(field);expect(communityRead).toHaveBeenLastCalledWith('c','threads',expect.objectContaining({query:'bench',limit:5}));

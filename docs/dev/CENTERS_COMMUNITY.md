@@ -8,7 +8,7 @@ Implementación local del punto6 del documento del usuario,19octubre2026. Las tr
 
 Socio: Mis consultas, Mis logros, Avisos del centro, Logros del centro. Personal delegado: Consultas de socios; gestión explícita añade avisos y asignaciones. Plataforma explícita puede delegar. Un responsable/trainer sin delegación no ve conversaciones. El admin técnico no adquiere permisos por `user.admin`. El bloqueo vigente de activación/acceso económico permanece en middleware, sin excepciones nuevas.
 
-Listas: cinco resultados iniciales, Ver todas consulta20 y Mostrar más usa cursor real; máximo50 por petición. Búsqueda en título de consultas, nombre/número del selector de fichas, sin desmontar inputs. Las novedades se actualizan con foco/visibilidad y cada60segundos visibles, sin emails, WhatsApp, push ni WebSockets. Cada recurso descarta respuestas tardías por cuenta/centro/selector; los drafts permanecen en memoria del componente y tienen protección de navegación. No se persiste comunidad en S/localStorage/exportaciones/copias nativas.
+Listas: cinco resultados iniciales, Ver todas consulta20 y Mostrar más usa cursor real; máximo50 por petición. Búsqueda en título de consultas, nombre/número del selector de fichas, sin desmontar inputs. Las novedades se actualizan con foco/visibilidad y cada60segundos visibles, sin emails, WhatsApp ni WebSockets. Los envíos nuevos también notifican mediante push a los destinatarios autorizados con suscripción activa. Cada recurso descarta respuestas tardías por cuenta/centro/selector; los drafts permanecen en memoria del componente y tienen protección de navegación. No se persiste comunidad en S/localStorage/exportaciones/copias nativas.
 
 ## Permisos y datos
 
@@ -78,3 +78,11 @@ docker compose -f compose.centers.test.yml -f compose.community.preview.yml up -
 Aplicar migraciones únicamente mediante el runner aislado anterior antes de arrancar la preview. El seed se copia/ejecuta exclusivamente en community-preview-api; reiniciar ese contenedor tras añadir el actor ficticio al archivo de cuentas para que recargue el directorio. No usar --remove-orphans: existe otra preview que se debe conservar.
 
 Evidencias de pruebas y revisión visual en CENTERS_PROGRESS.md. La petición posterior «Quiero usarlo en el enlace externo» autorizó actualizar esa preview compartida. Migración047→052 y API/WEB publicadas con backup; ver registro. Esto no autoriza otros despliegues de producción, envíos externos ni operaciones financieras.
+
+## Imágenes y notificaciones push (30 noviembre 2026)
+
+Migración054: imágenes JPEG de avisos en SQL, máximo384KiB, selector de galería con vista previa y retirada. Los listados omiten los bytes; notice-image respeta los permisos del aviso. La push referencia una URL con clave aleatoria válida solo durante la publicación vigente.
+
+Avisos publicados (incluidos programados), consultas/respuestas, logros publicados y felicitaciones usan una cola transaccional. Antes de enviar se comprueban permisos, vínculo, suscripción y acceso a la app. Las consultas privadas muestran texto genérico; las felicitaciones notifican al propietario. No se notifica al autor ni a cuentas desactivadas. El worker conserva entregas por destinatario y reintenta fallos; una etiqueta estable reemplaza posibles repeticiones tras reinicio. No se garantiza entrega exactamente una vez ni visualización por el sistema.
+
+Se requiere el permiso del navegador, activado desde Ajustes → Notificaciones → Notificaciones push. No aparece un popup automático en Comunidad. El trabajador es independiente de facturación y puede desactivarse con COMMUNITY_PUSH_ENABLED=0. Publicar requiere web/API actualizadas y migración054; la imagen grande depende del soporte del dispositivo.

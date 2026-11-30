@@ -58,6 +58,27 @@ const shellHtml = '<html><head><script src="./assets/index-new.js"></script></he
 
 beforeEach(() => { delete globalThis.self })
 
+describe('community push images and destinations',()=>{
+ it('resolves image and destination under the service-worker scope and opens the notice',async()=>{
+  await loadSW();self.registration.scope='https://gym.test/sub/';const shown=[];self.registration.showNotification=async(title,opts)=>shown.push([title,opts]);
+  const key='12345678-1234-1234-1234-123456789abc';
+  await fire('push',{data:{json:()=>({title:'News',body:'Hello',tag:'community-1',image:'api/community/push-image?key='+key,url:'#/community?centerId=c&pane=news'})}});
+  expect(shown[0][1].image).toBe('https://gym.test/sub/api/community/push-image?key='+key);
+  const opened=[];self.clients.openWindow=async target=>opened.push(target);
+  await fire('notificationclick',{notification:{data:shown[0][1].data,close:()=>{}}});expect(opened).toEqual(['https://gym.test/sub/#/community?centerId=c&pane=news']);
+ });
+ it('rejects external URLs and falls back to text if the image option fails',async()=>{
+  await loadSW();const shown=[];self.registration.showNotification=async(title,opts)=>{shown.push({...opts});if(opts.image)throw new Error('unsupported')};
+  await fire('push',{data:{json:()=>({image:'https://evil.test/photo.jpg',url:'https://evil.test/'})}});expect(shown[0].image).toBeUndefined();expect(shown[0].data).toBeUndefined();
+  await fire('push',{data:{json:()=>({image:'api/community/push-image?key=12345678-1234-1234-1234-123456789abc'})}});expect(shown).toHaveLength(3);expect(shown[1].image).toBeTruthy();expect(shown[2].image).toBeUndefined();
+ });
+ it('navigates an existing client before focusing it and tolerates null push payloads',async()=>{
+  await loadSW();await fire('push',{data:{json:()=>null}});const seen=[];const focused={focus:async()=>seen.push('focus')};
+  self.clients.matchAll=async()=>[{focus:async()=>{},navigate:async target=>{seen.push(target);return focused}}];
+  await fire('notificationclick',{notification:{data:{url:'https://gym.test/#/community?centerId=c&pane=own&id=q'},close:()=>{}}});expect(seen).toEqual(['https://gym.test/#/community?centerId=c&pane=own&id=q','focus']);
+ });
+});
+
 describe('sw.js install and activate', () => {
   it('a precache that cannot reach the server fails the install and keeps the build on the device', async () => {
     await loadSW()

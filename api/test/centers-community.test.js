@@ -1,7 +1,13 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {achievementMetrics,savedWorkouts,workoutSnapshot} from '../centers/domain/community.js';
+import {noticeImage,MAX_IMAGE_BYTES} from '../centers/domain/community-image.js';
 const w=(id,d,sets=[{done:true,r:10,w:40}])=>({id,d,start:1,end:2,name:'Session',entries:[{id:'0025',sets}],prs:[]});
+test('notice image permits bounded JPEGs and explicit removal, rejects URLs, SVG, oversized and malformed data',()=>{
+ const jpeg=Buffer.concat([Buffer.from([255,216,255,224]),Buffer.alloc(20),Buffer.from([255,217])]);
+ const image='data:image/jpeg;base64,'+jpeg.toString('base64');assert.equal(noticeImage(image),image);assert.equal(noticeImage(null),null);
+ for(const value of ['https://example.com/image.jpg','data:image/svg+xml;base64,PHN2Zy8+',image.slice(0,-4),{},'data:image/jpeg;base64,'+Buffer.alloc(MAX_IMAGE_BYTES+1).toString('base64')])assert.throws(()=>noticeImage(value),e=>e.code==='community-image-invalid');
+});
 test('declared sessions exclude duplicate IDs, tombstones, future dates, malformed dates, unfinished records and warmups',()=>{
  const good=w('a','2026-10-19'),warm=w('warm','2026-10-18',[{done:true,r:10,w:40,phase:'warm_up'}]);
  const data={workouts:[good,good,warm,w('future','2026-10-20'),w('bad','2026-02-30'),{...w('unfinished','2026-10-17'),end:null},w('deleted','2026-10-17')],deleted:{workouts:{deleted:100}}};

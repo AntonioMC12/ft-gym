@@ -1,3 +1,4 @@
+import {noticeImage} from '../domain/community-image.js';
 import {affiliations} from './identity.js';
 import {randomUUID,createHash} from 'node:crypto';
 import {idField,requestField,versionField,objectBody} from '../domain/validation.js';
@@ -45,10 +46,13 @@ export async function communityRead(ctx,centerId,kind,params){
    const rows=(await client.query('SELECT *,created_at::text AS cursor_at FROM centers.community_messages WHERE center_id=$1 AND thread_id=$2 AND ($3::timestamptz IS NULL OR (created_at,id)<($3::timestamptz,$4::text)) ORDER BY created_at DESC,id DESC LIMIT $5',[c.id,row.id,p.after?.at||null,p.after?.id||null,p.limit+1])).rows;
    return {...paged(rows,p,r=>({id:r.id,body:r.deleted?'':r.body,deleted:r.deleted,seq:r.seq,version:r.version,own:r.author_uid===c.uid,side:r.side,name:String(ctx.lookupAccount(r.author_uid)?.name||''),createdAt:r.created_at})),thread:threadDto(row,c)};
   }
+  if(kind==='notice-image'){
+   const row=await one(client,'SELECT image FROM centers.community_notices WHERE center_id=$1 AND id=$2',[c.id,idField(params.get('id'))]);if(!row)fail('not-found',404);return {image:row.image};
+  }
   if(kind==='notices'){
    const p=page(params,[c.uid,c.id,kind]);if(p.after&&typeof p.after.pinned!=='boolean')fail();
-   const rows=(await client.query(`SELECT n.*,n.starts_on::text AS starts,n.ends_on::text AS ends,n.created_at::text AS cursor_at,coalesce(r.version,0)>=n.version AS read FROM centers.community_notices n LEFT JOIN centers.community_notice_reads r ON r.notice_id=n.id AND r.account_uid=$2 WHERE n.center_id=$1 AND ($3::timestamptz IS NULL OR (n.pinned,n.created_at,n.id)<($4::boolean,$3::timestamptz,$5::text)) ORDER BY n.pinned DESC,n.created_at DESC,n.id DESC LIMIT $6`,[c.id,c.uid,p.after?.at||null,p.after?.pinned??false,p.after?.id||null,p.limit+1])).rows;
-   const result=paged(rows,p,r=>({id:r.id,title:r.title,body:r.body,state:r.state,pinned:r.pinned,startsOn:r.starts,endsOn:r.ends,version:r.version,read:r.read,author:String(ctx.lookupAccount(r.author_uid)?.name||''),createdAt:r.created_at}));
+   const rows=(await client.query(`SELECT n.id,n.title,n.body,n.image_key,n.state,n.pinned,n.version,n.author_uid,n.created_at,n.starts_on::text AS starts,n.ends_on::text AS ends,n.created_at::text AS cursor_at,coalesce(r.version,0)>=n.version AS read FROM centers.community_notices n LEFT JOIN centers.community_notice_reads r ON r.notice_id=n.id AND r.account_uid=$2 WHERE n.center_id=$1 AND ($3::timestamptz IS NULL OR (n.pinned,n.created_at,n.id)<($4::boolean,$3::timestamptz,$5::text)) ORDER BY n.pinned DESC,n.created_at DESC,n.id DESC LIMIT $6`,[c.id,c.uid,p.after?.at||null,p.after?.pinned??false,p.after?.id||null,p.limit+1])).rows;
+   const result=paged(rows,p,r=>({id:r.id,title:r.title,body:r.body,hasImage:!!r.image_key,imageKey:r.image_key,state:r.state,pinned:r.pinned,startsOn:r.starts,endsOn:r.ends,version:r.version,read:r.read,author:String(ctx.lookupAccount(r.author_uid)?.name||''),createdAt:r.created_at}));
    if(result.nextCursor){const last=rows[p.limit-1];result.nextCursor=Buffer.from(JSON.stringify({scope:p.scope,at:last.cursor_at,id:last.id,pinned:last.pinned})).toString('base64url')}return result;
   }
   if(kind==='achievements'){
@@ -86,7 +90,17 @@ export async function communityCommand(ctx,raw){
  return communityRun(ctx,centerId,async(client,c)=>{
   const bodyHash=hash({action,fields:f}),old=await one(client,'SELECT body_hash,result FROM centers.community_commands WHERE center_id=$1 AND actor_uid=$2 AND request_id=$3',[c.id,c.uid,requestId]);if(old){if(old.body_hash!==bodyHash)fail('idempotency-conflict',409);return old.result}
   const rate=await one(client,"SELECT count(*)::int n FROM centers.community_commands WHERE center_id=$1 AND actor_uid=$2 AND created_at>clock_timestamp()-interval '1 minute'",[c.id,c.uid]);if(rate.n>=40)fail('community-rate-limit',429);
-  const result=await command(client,c,ctx,action,f);ctx.checkSession();await client.query('INSERT INTO centers.community_commands(center_id,actor_uid,request_id,body_hash,result) VALUES($1,$2,$3,$4,$5)',[c.id,c.uid,requestId,bodyHash,JSON.stringify(result)]);await audit(client,c,action,result.id||c.member?.id||c.id);return result;
+  const result=await command(client,c,ctx,action,f);
+  const kind=action==='create'||action==='reply'?'thread':action==='notice'?'notice':action==='publish'?'publication':action==='congratulate'?'congratulation':null;
+  if(kind){
+   let revision=1,enqueue=true,available=null;
+   if(kind==='thread')revision=(await one(client,'SELECT last_seq FROM centers.community_threads WHERE id=$1',[result.id])).last_seq;
+   if(kind==='notice'){const n=await one(client,'SELECT version,state,starts_on::text AS starts FROM centers.community_notices WHERE id=$1',[result.id]);revision=n.version;enqueue=n.state==='published';available=n.starts;}
+   if(kind==='publication')revision=(await one(client,'SELECT version FROM centers.community_publications WHERE id=$1',[result.id])).version;
+   if(kind==='congratulation')revision=(await one(client,'SELECT count(*)::int AS n FROM centers.community_congratulations WHERE publication_id=$1',[result.id])).n;
+   if(enqueue)await client.query(`INSERT INTO centers.community_push_events(id,center_id,actor_uid,kind,target_id,revision,available_at) VALUES($1,$2,$3,$4,$5,$6,CASE WHEN $7::date IS NULL THEN clock_timestamp() ELSE greatest(clock_timestamp(),$7::date::timestamp AT TIME ZONE $8) END) ON CONFLICT DO NOTHING`,[uid(),c.id,c.uid,kind,result.id,revision,available,c.timezone]);
+  }
+  ctx.checkSession();await client.query('INSERT INTO centers.community_commands(center_id,actor_uid,request_id,body_hash,result) VALUES($1,$2,$3,$4,$5)',[c.id,c.uid,requestId,bodyHash,JSON.stringify(result)]);await audit(client,c,action,result.id||c.member?.id||c.id);return result;
  });
 }
 async function command(client,c,ctx,action,f){
@@ -120,9 +134,10 @@ async function command(client,c,ctx,action,f){
   }return {id:row.id};
  }
  if(action==='notice'){
-  manage(c);objectBody(f,['id','version','title','body','state','pinned','startsOn','endsOn']);const title=text(f.title,120),body=text(f.body,3000),pinned=boolean(f.pinned),from=day(f.startsOn),to=f.endsOn?day(f.endsOn):null;if(to&&to<from||!['draft','published','archived'].includes(f.state))fail();
-  const id=f.id?idField(f.id):uid();if(f.id){const old=await one(client,'SELECT version FROM centers.community_notices WHERE center_id=$1 AND id=$2 FOR UPDATE',[c.id,id]);if(!old)fail('not-found',404);version(old);await client.query('UPDATE centers.community_notices SET title=$2,body=$3,state=$4,pinned=$5,starts_on=$6,ends_on=$7,version=version+1 WHERE id=$1',[id,title,body,f.state,pinned,from,to])}
-  else await client.query('INSERT INTO centers.community_notices(id,center_id,author_uid,title,body,state,pinned,starts_on,ends_on) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)',[id,c.id,c.uid,title,body,f.state,pinned,from,to]);return {id};
+  manage(c);objectBody(f,['id','version','title','body','state','pinned','startsOn','endsOn','image']);const title=text(f.title,120),body=text(f.body,3000),pinned=boolean(f.pinned),from=day(f.startsOn),to=f.endsOn?day(f.endsOn):null;if(to&&to<from||!['draft','published','archived'].includes(f.state))fail();
+  const image=f.image===undefined?undefined:noticeImage(f.image),imageKey=image?uid():null;
+  const id=f.id?idField(f.id):uid();if(f.id){const old=await one(client,'SELECT version FROM centers.community_notices WHERE center_id=$1 AND id=$2 FOR UPDATE',[c.id,id]);if(!old)fail('not-found',404);version(old);await client.query('UPDATE centers.community_notices SET title=$2,body=$3,state=$4,pinned=$5,starts_on=$6,ends_on=$7,image=CASE WHEN $8::boolean THEN $9 ELSE image END,image_key=CASE WHEN $8::boolean THEN $10 ELSE image_key END,version=version+1 WHERE id=$1',[id,title,body,f.state,pinned,from,to,image!==undefined,image??null,imageKey])}
+  else await client.query('INSERT INTO centers.community_notices(id,center_id,author_uid,title,body,state,pinned,starts_on,ends_on,image,image_key) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)',[id,c.id,c.uid,title,body,f.state,pinned,from,to,image??null,imageKey]);return {id};
  }
  if(action==='notice-read'){
   objectBody(f,['id','version']);const n=await one(client,'SELECT id,version FROM centers.community_notices WHERE center_id=$1 AND id=$2',[c.id,idField(f.id)]);if(!n)fail('not-found',404);version(n);await client.query('INSERT INTO centers.community_notice_reads(center_id,notice_id,account_uid,version) VALUES($1,$2,$3,$4) ON CONFLICT(notice_id,account_uid) DO UPDATE SET version=EXCLUDED.version',[c.id,n.id,c.uid,n.version]);return {id:n.id};

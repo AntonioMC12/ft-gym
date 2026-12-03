@@ -37,7 +37,7 @@ it('uploads a gallery image with preview, blocks save while processing and sends
  expect(communityCommand).toHaveBeenCalledWith('c','notice',expect.objectContaining({id:'n',image:null}),expect.any(String));
 });
 it('member panels show five rows; search keeps focus and pagination uses the server cursor',async()=>{
- await mount();expect(host.textContent).toContain('My questions');expect(host.textContent).not.toContain('Member questions');expect(host.textContent).not.toContain('Community permissions');expect(host.querySelectorAll('.community-list-row')).toHaveLength(5);
+ await mount('/community?centerId=c&pane=own');expect(host.textContent).toContain('My questions');expect(host.textContent).not.toContain('Member questions');expect(host.textContent).not.toContain('Community permissions');expect(host.querySelectorAll('.community-list-row')).toHaveLength(5);
  const field=host.querySelector('input[aria-label="Search…"]');field.focus();await act(async()=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(field,'bench');field.dispatchEvent(new Event('input',{bubbles:true}));});await act(async()=>vi.advanceTimersByTimeAsync(260));expect(document.activeElement).toBe(field);expect(host.querySelector('input[aria-label="Search…"]')).toBe(field);expect(communityRead).toHaveBeenLastCalledWith('c','threads',expect.objectContaining({query:'bench',limit:5}));
  await click('View all');expect(communityRead).toHaveBeenLastCalledWith('c','threads',expect.objectContaining({limit:20}));await click('Show more');expect(communityRead).toHaveBeenLastCalledWith('c','threads',expect.objectContaining({limit:20,cursor:'next'}));
 })
@@ -66,3 +66,5 @@ it('retains the error for a genuinely denied own center instead of redirecting o
 it('offers a center picker after a denied old link when several authorized affiliations exist',async()=>{
  useCenters.setState({centers:[center,{id:'other',name:'Second center'}]});communityRead.mockRejectedValue(Object.assign(new Error('forbidden'),{status:403}));await mount('/community?centerId=old');expect(host.textContent).toContain('Unavailable');expect([...host.querySelectorAll('button')].some(b=>b.textContent.includes('Center'))).toBe(true);expect(useCenters.getState().centers).toHaveLength(2);expect(communityRead).toHaveBeenCalledTimes(1);
 })
+
+it('opens center news by default and switches channels directly',async()=>{communityRead.mockImplementation(async(id,kind)=>kind==='meta'?meta:{items:[],nextCursor:null});await mount();expect(host.querySelector('[aria-current="page"]').textContent).toBe('Center news');expect(communityRead.mock.calls.some(([,kind])=>kind==='notices')).toBe(true);await click('My questions');expect(host.querySelector('[aria-current="page"]').textContent).toBe('My questions');expect(host.querySelector('.centers-workspace-mobile-nav')).toBeNull()})

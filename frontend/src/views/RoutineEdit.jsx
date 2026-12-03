@@ -531,6 +531,8 @@ export default function RoutineEdit({basePath='/plan',routineId,onClose,onOpenRo
       // could neither see nor delete, but that still turned up in the workout.
       const ex = exOr(e.id)
       const noEquip = profile && !exAvailable(S, ex)
+      const primary = ex.tg || ex.primaries?.[0]
+      const primaryName = primary && t(MUSCLE_NAME[primary] || primary)
       const linkedPrev = i > 0 && e.sg && r.ex[i - 1].sg === e.sg
       // At a superset's edge an arrow takes the exercise out of it rather than past a neighbour.
       const leavesUp = inSS.has(i) && !linkedPrev
@@ -549,7 +551,7 @@ export default function RoutineEdit({basePath='/plan',routineId,onClose,onOpenRo
           <span className="routine-grip" data-drag-handle aria-hidden="true" title={t('Reorder exercises')}><Icon name="grip" /></span>
           {ssPos.has(i) && <span className="ss-pos" aria-label={t('Superset position {0}', ssPos.get(i))}>{ssPos.get(i)}</span>}
           <Thumb ex={ex} />
-          <button type="button" className="grow item-open" data-row-open><span className={`tt ${exerciseNameClass(ex)}`}>{exerciseNameFor(ex)}</span><span className="ss">{exLine(e, S.unit, speedUnitOf(S))}</span>
+          <button type="button" className="grow item-open" data-row-open><span className={`tt ${exerciseNameClass(ex)}`}>{exerciseNameFor(ex)}</span><span className="ss routine-ex-summary"><span>{exLine(e, S.unit, speedUnitOf(S))}</span>{primaryName && <span className="tag routine-muscle-tag">{primaryName}</span>}</span>
             {e.note && <span className="small dim" style={{ marginTop: 2 }}>{e.note}</span>}</button>
           {noEquip && <span className="tag" style={{ color: 'var(--orange)', borderColor: 'var(--orange)' }} title={t('Needs {0}, which isn’t in your active profile', t(ex.eq))}><Icon name="warning" /></span>}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 2, flex: 'none', alignItems: 'center' }}>

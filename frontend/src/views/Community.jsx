@@ -130,7 +130,7 @@ function Assignments({centerId}){
 }
 function Content(){
  const uid=useStore(s=>s.user?.id),state=useCenters(),[params,setParams]=useSearchParams(),nav=useNavigate(),navigate=useCenterNavigation(),[choosing,setChoosing]=useState(false),[revision,setRevision]=useState(0)
- const platform=state.ownerUid===uid&&state.platformCapabilities.includes('centers.manage'),known=state.ownerUid===uid?state.centers:[],centerId=params.get('centerId')||'',pane=params.get('pane')||'own',id=params.get('id'),newQuestion=params.get('new')==='1',workoutId=params.get('workoutId')
+ const platform=state.ownerUid===uid&&state.platformCapabilities.includes('centers.manage'),known=state.ownerUid===uid?state.centers:[],centerId=params.get('centerId')||'',pane=params.get('pane')||(params.has('id')||params.get('new')==='1'?'own':'news'),id=params.get('id'),newQuestion=params.get('new')==='1',workoutId=params.get('workoutId')
  useEffect(()=>{if(!centerId&&known.length===1)setParams(previous=>{const next=new URLSearchParams(previous);next.set('centerId',known[0].id);return next},{replace:true})},[centerId,known.length,uid])
  const resource=useResource(centerId,centerId?'meta':null,{},revision),meta=resource.data
  const denied=resource.error?.status===403,ownedReady=state.ownerUid===uid&&state.status==='ready',singleCenter=known.length===1?known[0].id:null
@@ -139,12 +139,12 @@ function Content(){
  useEffect(()=>{if(denied&&ownedReady&&!platform&&singleCenter&&singleCenter!==centerId)navigate(()=>setParams({centerId:singleCenter},{replace:true}))},[denied,ownedReady,platform,singleCenter,centerId,uid])
  const change=(values)=>navigate(()=>setParams({...(centerId?{centerId}:{}),...values}))
  const options=meta?[...(meta.capabilities.includes('community.own')?[{value:'own',label:t('My questions')},{value:'achievements',label:t('My achievements')}]:[]),...(meta.capabilities.includes('community.respond')?[{value:'team',label:t('Member questions')}]:[]),{value:'news',label:t('Center news')},{value:'feed',label:t('Center achievements')},...(meta.capabilities.includes('community.manage')?[{value:'assign',label:t('Assigned trainer')}]:[]),...(platform?[{value:'permissions',label:t('Community permissions')}]:[])]:[]
- const current=options.some(o=>o.value===pane)?pane:options[0]?.value||'news'
+ const current=options.some(o=>o.value===pane)?pane:'news'
  const open=threadId=>change({pane:current,id:threadId})
  return <div className="community-page narrow centers-page"><div className="hdr"><button className="iconbtn" aria-label={t('Back')} onClick={()=>navigate(()=>navBack('/home',nav))}><Icon name="chevronLeft"/></button><h1>{t('Community')}</h1></div>
  <div className="community-center-bar"><h2>{meta?.center.name||t('Choose center')}</h2>{(platform||known.length>1)&&<Button size="sm" onClick={()=>navigate(()=>setChoosing(v=>!v))}>{t(choosing?'Cancel':'Change center')}</Button>}</div>
  {(!centerId||choosing||denied&&ownedReady&&known.length>1)&&(platform?<CenterChoices ownerUid={uid} selectedId={centerId} choose={c=>navigate(()=>{setParams({centerId:c.id});setChoosing(false)})}/>:<SelectRow title={t('Center')} value={centerId} options={known.map(c=>({value:c.id,label:c.name}))} onChange={value=>navigate(()=>setParams({centerId:value}))}/>)}
- <Feedback resource={resource}/>{meta&&<CenterWorkspace label={t('Community')} options={options} value={current} onChange={value=>change({pane:value})}>
+ <Feedback resource={resource}/>{meta&&<CenterWorkspace slider label={t('Community')} options={options} value={current} onChange={value=>change({pane:value})}>
  {(current==='own'||current==='team')&&(id?<><Button onClick={()=>change({pane:current})}>{t('Back')}</Button><Thread key={centerId+id} centerId={centerId} id={id} revision={revision}/></>:newQuestion&&meta.capabilities.includes('community.own')?<><Button onClick={()=>change({pane:'own'})}>{t('Cancel')}</Button><NewQuestion key={centerId} centerId={centerId} meta={meta} workoutId={workoutId} done={id=>{setRevision(n=>n+1);setParams({centerId,pane:'own',id})}}/></>:<>{current==='own'&&<Button variant="primary" icon="plus" onClick={()=>change({pane:'own',new:'1',...(workoutId?{workoutId}:{})})}>{t('Ask the team')}</Button>}<Inbox key={centerId+current} centerId={centerId} view={current} open={open}/></>)}
  {current==='news'&&<Notices key={centerId} centerId={centerId} meta={meta}/>}{current==='feed'&&<Feed key={centerId} centerId={centerId} meta={meta}/>}{current==='achievements'&&<Achievements key={centerId} centerId={centerId}/>}{current==='permissions'&&platform&&<Delegation key={centerId} centerId={centerId}/>}{current==='assign'&&<Assignments key={centerId} centerId={centerId}/>}
  </CenterWorkspace>}</div>

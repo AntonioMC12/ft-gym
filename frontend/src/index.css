@@ -2435,3 +2435,6 @@ button.wl-summary{width:100%;padding:0 0 10px;text-align:start;border-radius:var
 
 .member-plan-open .member-plan-favorite{background:color-mix(in srgb,var(--yellow) 18%,var(--surface));color:var(--yellow)}
 .member-plan-row>.iconbtn[aria-pressed="true"]{color:var(--yellow)}
+
+.routine-ex-summary{display:flex;align-items:center;flex-wrap:wrap;gap:6px 8px}
+.tag.routine-muscle-tag{color:var(--blue);background:color-mix(in srgb,var(--blue) 16%,var(--surface));white-space:normal}

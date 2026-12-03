@@ -59,6 +59,8 @@ describe('RoutineEdit — Add exercise at the top', () => {
     const ex = EXIDX['0025']
     act(() => onPick(ex, true))
     expect(stored().map(e => e.id)).toEqual(['0025'])
+    expect(stored()[0].prog).toBe('off')
+    expect(host.querySelector('.routine-muscle-tag')?.textContent).toBeTruthy()
     act(() => onPick(ex, false))
     expect(exConfigSheet).toHaveBeenCalledOnce()
     const save = exConfigSheet.mock.calls[0][2]
